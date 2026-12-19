@@ -1,0 +1,67 @@
+name: Gerar APK Martins Express VIP
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Baixar código do repositório
+        uses: actions/checkout@v4
+
+      - name: Configurar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Configurar Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Desenhar ícone oficial "M" verde
+        run: |
+          mkdir -p www assets
+          cp index.html www/
+          pip install pillow
+          python3 -c '
+          from PIL import Image, ImageDraw, ImageFont
+          img = Image.new("RGBA", (1024, 1024), (11, 11, 14, 255))
+          draw = ImageDraw.Draw(img)
+          draw.rounded_rectangle((80, 80, 944, 944), radius=180, fill=(16, 42, 28, 255), outline=(0, 230, 118, 255), width=28)
+          font = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 540)
+          draw.text((512, 512), "M", fill=(0, 230, 118, 255), font=font, anchor="mm")
+          img.save("assets/icon-only.png")
+          img.save("assets/icon-foreground.png")
+          bg = Image.new("RGBA", (1024, 1024), (11, 11, 14, 255))
+          bg.save("assets/icon-background.png")
+          '
+
+      - name: Montar estrutura Web + Capacitor
+        run: |
+          npm init -y
+          npm install @capacitor/core @capacitor/cli @capacitor/android @capacitor/assets
+          npx cap init "Martins Express" "com.martinsexpress.vip" --web-dir www
+          npx cap add android
+          npx capacitor-assets generate --android
+
+      - name: Adicionar permissão de GPS no Android
+        run: |
+          sed -i 's/<uses-permission android:name="android.permission.INTERNET" \/>/<uses-permission android:name="android.permission.INTERNET" \/>\n    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" \/>\n    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" \/>/' android/app/src/main/AndroidManifest.xml
+
+      - name: Compilar APK Debug
+        run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleDebug
+
+      - name: Disponibilizar APK para download
+        uses: actions/upload-artifact@v4
+        with:
+          name: martins-express-vip-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
